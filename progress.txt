@@ -31,3 +31,23 @@ Implemented complete Next.js application with all core features:
 - src/lib/agent.ts - Agent process management (spawn/kill ralph script)
 
 **Tests:** TypeScript type check passed, ESLint passed, Build successful
+
+## Iteration 2 - Documentation
+
+Added comprehensive README.md documentation:
+
+**Created Files:**
+- README.md - Project documentation with architecture overview, setup instructions, API reference
+
+**Documentation Includes:**
+- Feature overview (Kanban board, agent controls, auto-refresh)
+- Project structure breakdown
+- Setup and installation instructions
+- Environment variable configuration
+- Issue-to-column mapping logic explanation
+- Priority label system
+- Agent process management details
+- API endpoint reference (GET/POST routes)
+- Design system overview (amber/charcoal palette, fonts, animations)
+
+**Tests:** TypeScript type check passed, ESLint passed

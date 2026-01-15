@@ -108,7 +108,8 @@ Moving away from the generic blue/slate palette toward a **warm amber + charcoal
 - [x] **Agent Process Management**: Start/stop ralph script, track PID and activity
 - [x] **API Routes**: `/api/agent-loop` (GET/POST) and `/api/agent/control` (GET/POST)
 - [x] **Visual Polish**: Grain texture overlay, glowing status indicators, staggered animations
+- [x] **README.md**: Write documentation explaining architecture and usage
 
 ### Pending
 
-- [ ] **README.md**: Write documentation explaining architecture and usage
+None - all tasks complete!
