@@ -78,3 +78,49 @@ Investigated GitHub Issue #10: "Find out why creating a todo is failing the cale
 
 **Updated Files:**
 - PRD.md - Added Issue #10 Analysis section with detailed root cause analysis
+
+## Iteration 4 - Issue #10 Implementation (Calendar Sync Fix)
+
+Implemented fixes for GitHub Issue #10: "Find out why creating a todo is failing the calendar sync"
+
+**Fixes Applied to lifeplanner repository:**
+
+### 1. Token Refresh Error Handling
+File: `src/app/lib/googleCalendar.ts`
+
+- Wrapped token refresh callback in try-catch block
+- Added error logging with user ID for debugging
+- Added success logging for tracking refresh cycles
+- Prevents silent failures that caused subsequent API calls to fail
+
+### 2. Todo-Calendar Linking with Retry Mechanism
+File: `src/app/api/google-calendar/route.ts`
+
+- Implemented retry logic with exponential backoff (3 attempts: 100ms, 200ms, 400ms)
+- Returns HTTP 207 (Multi-Status) when calendar event created but linking fails
+- Logs orphaned events with identifiers (eventId, todoId, userId) for cleanup
+- Added timezone parameter support in POST and PUT handlers
+
+### 3. Timezone Support
+Files: Multiple
+
+- Extended `CalendarEvent` interface with optional `timezone` field
+- Updated `createCalendarEvent()` to use ISO 8601 with explicit timeZone
+- Updated `updateCalendarEvent()` with same timezone handling
+- Frontend now sends `Intl.DateTimeFormat().resolvedOptions().timeZone`
+- Server falls back to UTC if timezone not provided
+
+### 4. Frontend Improvements
+File: `src/app/todos/page.tsx`
+
+- Added timezone parameter to create/update calendar event calls
+- Added handling for HTTP 207 partial success responses
+- Warns when calendar event created but linking failed
+
+**Tests:** TypeScript type check passed, ESLint passed (only pre-existing warnings)
+
+**Updated Files:**
+- lifeplanner/src/app/lib/googleCalendar.ts - Token refresh error handling, timezone support
+- lifeplanner/src/app/api/google-calendar/route.ts - Retry logic, timezone parameter
+- lifeplanner/src/app/todos/page.tsx - Pass timezone, handle partial success
+- ralph-ui/PRD.md - Added implementation details for Issue #10

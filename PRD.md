@@ -171,3 +171,39 @@ The client sends `startDate.toISOString()` (UTC), but the server's `formatDateFo
 - Users see "calendar sync failed" intermittently
 - Orphaned calendar events may accumulate
 - Events may appear at wrong times in different timezones
+
+### Issue #10 Implementation (Completed)
+
+The following fixes were implemented in the lifeplanner repository:
+
+#### 1. **Token Refresh Error Handling** (Fixed)
+Location: `src/app/lib/googleCalendar.ts`
+
+Added try-catch wrapper and logging to the token refresh callback:
+- Errors during token persistence are now logged with user ID for debugging
+- Success messages logged for tracking token refresh cycles
+- Prevents silent failures that could cause subsequent API calls to fail
+
+#### 2. **Todo-Calendar Linking with Retry** (Fixed)
+Location: `src/app/api/google-calendar/route.ts`
+
+Implemented retry mechanism with exponential backoff:
+- Up to 3 retry attempts for linking todo to calendar event
+- Exponential backoff: 100ms, 200ms, 400ms between retries
+- Returns HTTP 207 (Multi-Status) when calendar event created but linking fails
+- Logs orphaned events with identifiers for potential cleanup
+- Frontend now handles partial success responses
+
+#### 3. **Timezone Support** (Fixed)
+Location: Multiple files
+
+- `CalendarEvent` interface extended with optional `timezone` field
+- `createCalendarEvent()` and `updateCalendarEvent()` now accept timezone parameter
+- Server uses ISO 8601 format with explicit timeZone in Google Calendar API calls
+- Frontend passes user's local timezone via `Intl.DateTimeFormat().resolvedOptions().timeZone`
+- Falls back to UTC if timezone not provided
+
+**Files Modified:**
+- `src/app/lib/googleCalendar.ts` - Token refresh error handling, timezone support
+- `src/app/api/google-calendar/route.ts` - Retry logic, timezone parameter
+- `src/app/todos/page.tsx` - Pass timezone to API, handle partial success
