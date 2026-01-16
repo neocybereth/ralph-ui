@@ -242,3 +242,40 @@ Verified the complete implementation of Issue #10 (invalid_grant OAuth error han
 **Status:** Issue #10 COMPLETE - Implementation ready for merge to main
 
 **Branch:** ralph/issue-10-1768530373
+
+## Iteration 11 - Issue #12: Add Bloodwork Section to Health
+
+Implemented GitHub Issue #12: "Add a bloodwork section to Health"
+
+**Problem:**
+Users needed a way to track their bloodwork results within the Health section of the lifeplanner app.
+
+**Implementation:**
+
+Added a new "Bloodwork" tab to the Health section in the Yearly Plan view.
+
+### Changes Made:
+
+1. **Types Update (`src/types/item.ts`)**
+   - Added `bloodwork: Item[]` to the `Categories` interface
+
+2. **Yearly Plan Page (`src/app/yearly-plan/page.tsx`)**
+   - Added `bloodwork: []` to `getDefaultCategories()` function
+   - Added `bloodworkItems: categories.bloodwork` to the Health section in `sectionMap`
+   - Added `bloodworkItems = []` to the section rendering destructuring
+   - Added "Bloodwork" tab to the Health section tabs array (alongside Wellness and Experiments)
+   - Added `<MenuItem value="bloodwork">Bloodwork</MenuItem>` to the category dropdown in the edit modal
+
+### User Experience:
+
+The Bloodwork tab now appears in the Health section, allowing users to:
+- Create bloodwork entries to track lab test results
+- View bloodwork history organized by year
+- Link bloodwork entries to wellness goals or experiments
+- Add notes, dates, and images to bloodwork entries
+
+**Tests:** TypeScript type check passed, ESLint passed (only pre-existing warnings)
+
+**Branch:** ralph/issue-12-1768532570
+
+**Status:** Issue #12 COMPLETE
