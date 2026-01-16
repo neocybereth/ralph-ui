@@ -141,3 +141,40 @@ Verified GitHub Issue #10 calendar sync fix implementation and closed the issue.
 **Commit:** e0edf16 - "fix: resolve calendar sync failures on todo creation (#10)"
 
 **Status:** Issue #10 COMPLETE - All fixes merged to lifeplanner main branch
+
+## Iteration 8 - Issue #10 Invalid Grant Error Handling Specification
+
+Added detailed implementation specification for handling the specific `invalid_grant` OAuth error from the original issue report.
+
+**Problem Analysis:**
+The server error `Error: invalid_grant` during `refreshTokenNoCache()` indicates:
+- User revoked app access in Google Account settings
+- Refresh token expired (6+ months of inactivity)
+- User changed their Google account password
+- OAuth app exceeded refresh token limit (100 tokens per user per app)
+
+**Specification Added:**
+
+### A. Backend Changes (`src/app/lib/googleCalendar.ts`)
+- `isInvalidGrantError()` helper function to detect invalid_grant errors
+- On detection: clear stored tokens from database to force re-authentication
+- Throw custom `InvalidGrantError` with user-friendly message
+- Log error with user ID for debugging
+
+### B. API Route Changes (`src/app/api/google-calendar/route.ts`)
+- Catch `InvalidGrantError` in POST/PUT handlers
+- Return HTTP 401 with `REAUTH_REQUIRED` code
+- Include user-friendly message: "Please reconnect your Google Calendar account"
+
+### C. Frontend Changes (`src/app/todos/page.tsx`)
+- Handle 401 responses with `REAUTH_REQUIRED` code
+- Show reconnection modal or redirect to OAuth flow
+- Display warning toast prompting user to reconnect
+- Return `{ success: false, needsReauth: true }` for calling code
+
+**Updated Files:**
+- PRD.md - Added "Invalid Grant Error Handling" section with code examples
+
+**Tests:** Documentation update - implementation ready for lifeplanner repository
+
+**Branch:** ralph/issue-10-1768530041

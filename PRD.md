@@ -209,3 +209,112 @@ Location: Multiple files
 - `src/app/todos/page.tsx` - Pass timezone to API, handle partial success
 
 **Status:** ✅ COMPLETE - All fixes merged to lifeplanner main branch (commit e0edf16)
+
+#### 4. **Invalid Grant Error Handling** (Specification)
+
+The specific error from Issue #10 (`invalid_grant`) indicates the refresh token has been revoked or expired. This can occur when:
+- User revoked app access in Google Account settings
+- Refresh token expired (6+ months of inactivity)
+- User changed their Google password
+- OAuth app hit refresh token limit (100 per user)
+
+**Implementation Details:**
+
+##### A. Backend Changes (`src/app/lib/googleCalendar.ts`)
+
+Add helper function to detect invalid_grant errors:
+```typescript
+function isInvalidGrantError(error: unknown): boolean {
+  if (error instanceof Error) {
+    return error.message.includes('invalid_grant');
+  }
+  if (typeof error === 'object' && error !== null) {
+    const err = error as { message?: string; code?: string };
+    return err.message?.includes('invalid_grant') || err.code === 'invalid_grant';
+  }
+  return false;
+}
+```
+
+In `createCalendarEvent()` and other calendar operations, detect and handle invalid_grant:
+```typescript
+try {
+  // ... existing calendar API call
+} catch (error) {
+  if (isInvalidGrantError(error)) {
+    // Clear tokens from database to force re-authentication
+    await supabaseServer
+      .from("user_google_tokens")
+      .delete()
+      .eq("user_id", userId);
+
+    console.error(`[Calendar] invalid_grant for user ${userId} - tokens cleared`);
+    throw new InvalidGrantError('Google Calendar authentication expired. Please reconnect.');
+  }
+  throw error;
+}
+```
+
+##### B. API Route Changes (`src/app/api/google-calendar/route.ts`)
+
+Return REAUTH_REQUIRED status when invalid_grant is detected:
+```typescript
+} catch (error) {
+  console.error("Error creating calendar event:", error);
+
+  // Check for invalid_grant specifically
+  if (error instanceof InvalidGrantError ||
+      (error instanceof Error && error.message.includes('invalid_grant'))) {
+    return NextResponse.json(
+      {
+        error: "Google Calendar authentication expired",
+        code: "REAUTH_REQUIRED",
+        message: "Please reconnect your Google Calendar account"
+      },
+      { status: 401 }
+    );
+  }
+
+  return NextResponse.json(
+    { error: "Failed to create calendar event" },
+    { status: 500 }
+  );
+}
+```
+
+##### C. Frontend Changes (`src/app/todos/page.tsx`)
+
+Handle REAUTH_REQUIRED response and show reconnect prompt:
+```typescript
+const createGoogleCalendarEvent = async (todoData) => {
+  try {
+    const response = await fetch('/api/google-calendar', {
+      method: 'POST',
+      body: JSON.stringify({ ...todoData, timezone }),
+    });
+
+    if (response.status === 401) {
+      const data = await response.json();
+      if (data.code === 'REAUTH_REQUIRED') {
+        // Show reconnection modal or redirect to OAuth flow
+        setShowReconnectModal(true);
+        toast.warning('Please reconnect your Google Calendar to sync todos');
+        return { success: false, needsReauth: true };
+      }
+    }
+
+    // ... handle other responses
+  } catch (error) {
+    console.error('Calendar sync error:', error);
+  }
+};
+```
+
+**Files to Modify:**
+- `src/app/lib/googleCalendar.ts` - Add isInvalidGrantError helper, token cleanup on invalid_grant
+- `src/app/api/google-calendar/route.ts` - Return 401 with REAUTH_REQUIRED code
+- `src/app/todos/page.tsx` - Handle REAUTH_REQUIRED, show reconnect UI
+
+**Status:** ✅ SPECIFICATION COMPLETE - Ready for implementation in lifeplanner repository
+
+This ensures users get a clear path to resolution (reconnecting their Google account) rather than repeated sync failures with confusing error messages.
