@@ -242,3 +242,31 @@ Verified the complete implementation of Issue #10 (invalid_grant OAuth error han
 **Status:** Issue #10 COMPLETE - Implementation ready for merge to main
 
 **Branch:** ralph/issue-10-1768530373
+
+## Iteration 12 - Issue #12 Verification (New Branch)
+
+Verified and documented GitHub Issue #12: "Add a bloodwork section to Health"
+
+**Branch:** ralph/issue-12-1768552711
+
+**Verification:**
+The bloodwork section was already implemented in the lifeplanner-clone repository. Confirmed all components are in place:
+
+1. **Types (`src/types/item.ts`)**
+   - `bloodwork: Item[]` exists in the `Categories` interface (line 23)
+
+2. **Yearly Plan Page (`src/app/yearly-plan/page.tsx`)**
+   - `bloodwork: []` in `getDefaultCategories()` (line 56)
+   - `bloodworkItems: categories.bloodwork` in Health section of `sectionMap` (line 633)
+   - `bloodworkItems = []` in section rendering destructuring (line 867)
+   - "Bloodwork" tab in Health section tabs array (lines 952-956)
+   - `<MenuItem value="bloodwork">Bloodwork</MenuItem>` in category dropdown (line 1097)
+
+**Tests:**
+- TypeScript type check: PASSED
+- ESLint: PASSED (only pre-existing warnings, 0 errors)
+
+**Updated Files:**
+- PRD.md - Added Issue #12 documentation section
+
+**Status:** Issue #12 COMPLETE - Bloodwork section verified in lifeplanner Health section
