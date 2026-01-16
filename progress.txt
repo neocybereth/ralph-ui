@@ -178,3 +178,67 @@ The server error `Error: invalid_grant` during `refreshTokenNoCache()` indicates
 **Tests:** Documentation update - implementation ready for lifeplanner repository
 
 **Branch:** ralph/issue-10-1768530041
+
+## Iteration 9 - Issue #10 Invalid Grant Error Handling Implementation
+
+Implemented the `invalid_grant` OAuth error handling for GitHub Issue #10 as specified in the PRD.
+
+**Problem Addressed:**
+The server error `Error: invalid_grant` during `refreshTokenNoCache()` indicates the user's Google refresh token has been revoked or expired. This can occur when:
+- User revoked app access in Google Account settings
+- Refresh token expired (6+ months of inactivity)
+- User changed their Google password
+- OAuth app hit refresh token limit (100 per user)
+
+**Implementation Details:**
+
+### A. Backend Changes (`src/app/lib/googleCalendar.ts`)
+
+Added:
+- `InvalidGrantError` custom error class for proper error typing
+- `isInvalidGrantError()` helper function to detect invalid_grant in various error formats
+- `clearUserGoogleTokens()` function to delete invalidated tokens from database
+- Error handling in `createCalendarEvent()`, `updateCalendarEvent()`, and `deleteCalendarEvent()` to detect invalid_grant, clear tokens, and throw InvalidGrantError
+
+### B. API Route Changes (`src/app/api/google-calendar/route.ts`)
+
+Updated POST, PUT, and DELETE handlers:
+- Import `InvalidGrantError` from googleCalendar module
+- Catch `InvalidGrantError` and return HTTP 401 with `REAUTH_REQUIRED` code
+- Response includes user-friendly message: "Please reconnect your Google Calendar account"
+
+### C. Frontend Changes (`src/app/todos/page.tsx`)
+
+Updated all calendar event functions (`createGoogleCalendarEvent`, `updateGoogleCalendarEvent`, `deleteGoogleCalendarEvent`):
+- Check for `data.code === "REAUTH_REQUIRED"` in API responses
+- Set `googleConnected` state to false to update UI
+- Show Google auth prompt snackbar
+- Display toast error: "Google Calendar connection expired. Please reconnect."
+
+**Tests:** TypeScript type check passed, ESLint passed (0 errors, pre-existing warnings only)
+
+**Files Modified:**
+- lifeplanner/src/app/lib/googleCalendar.ts - InvalidGrantError class, detection, token cleanup
+- lifeplanner/src/app/api/google-calendar/route.ts - REAUTH_REQUIRED response handling
+- lifeplanner/src/app/todos/page.tsx - Frontend handling of REAUTH_REQUIRED
+
+**Branch:** ralph/issue-10-1768530179
+
+## Iteration 10 - Issue #10 Final Verification
+
+Verified the complete implementation of Issue #10 (invalid_grant OAuth error handling) in the lifeplanner repository.
+
+**Verification Steps:**
+- Confirmed all three components are implemented:
+  1. `InvalidGrantError` class and `isInvalidGrantError()` helper in googleCalendar.ts
+  2. Token cleanup via `clearUserGoogleTokens()` when invalid_grant detected
+  3. API routes return HTTP 401 with `REAUTH_REQUIRED` code
+  4. Frontend handles REAUTH_REQUIRED by resetting connection state and showing reconnect prompt
+
+**Implementation Commit:** 4e45271 - "fix: handle invalid_grant OAuth errors with user-friendly reconnect prompt (#10)"
+
+**Lifeplanner Branch:** ralph/issue-10-invalid-grant
+
+**Status:** Issue #10 COMPLETE - Implementation ready for merge to main
+
+**Branch:** ralph/issue-10-1768530373

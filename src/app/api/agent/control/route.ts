@@ -7,10 +7,16 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const { action } = await request.json();
+    const { action, taskIds } = await request.json();
 
     if (action === "start") {
-      return NextResponse.json(startAgent());
+      if (!taskIds || !Array.isArray(taskIds) || taskIds.length === 0) {
+        return NextResponse.json(
+          { error: "At least one task ID is required to start the agent" },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json(startAgent(taskIds));
     } else if (action === "stop") {
       return NextResponse.json(stopAgent());
     } else {
@@ -22,7 +28,10 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Error controlling agent:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to control agent" },
+      {
+        error:
+          error instanceof Error ? error.message : "Failed to control agent",
+      },
       { status: 500 }
     );
   }

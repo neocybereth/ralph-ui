@@ -310,11 +310,15 @@ const createGoogleCalendarEvent = async (todoData) => {
 };
 ```
 
-**Files to Modify:**
-- `src/app/lib/googleCalendar.ts` - Add isInvalidGrantError helper, token cleanup on invalid_grant
-- `src/app/api/google-calendar/route.ts` - Return 401 with REAUTH_REQUIRED code
-- `src/app/todos/page.tsx` - Handle REAUTH_REQUIRED, show reconnect UI
+**Files Modified:**
+- `src/app/lib/googleCalendar.ts` - Added `InvalidGrantError` class, `isInvalidGrantError()` helper, `clearUserGoogleTokens()` function, and invalid_grant handling in all calendar operations
+- `src/app/api/google-calendar/route.ts` - Returns 401 with REAUTH_REQUIRED code for all handlers (POST, PUT, DELETE)
+- `src/app/todos/page.tsx` - Handles REAUTH_REQUIRED response, clears local connection state, shows reconnect prompt with toast notification
 
-**Status:** ✅ SPECIFICATION COMPLETE - Ready for implementation in lifeplanner repository
+**Commit:** 4e45271 - "fix: handle invalid_grant OAuth errors with user-friendly reconnect prompt (#10)"
+
+**Branch:** `ralph/issue-10-invalid-grant` in lifeplanner repository
+
+**Status:** ✅ IMPLEMENTATION COMPLETE - Ready for merge to main
 
 This ensures users get a clear path to resolution (reconnecting their Google account) rather than repeated sync failures with confusing error messages.
