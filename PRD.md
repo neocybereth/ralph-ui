@@ -207,3 +207,5 @@ Location: Multiple files
 - `src/app/lib/googleCalendar.ts` - Token refresh error handling, timezone support
 - `src/app/api/google-calendar/route.ts` - Retry logic, timezone parameter
 - `src/app/todos/page.tsx` - Pass timezone to API, handle partial success
+
+**Status:** ✅ COMPLETE - All fixes merged to lifeplanner main branch (commit e0edf16)
