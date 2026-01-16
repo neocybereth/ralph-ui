@@ -113,3 +113,61 @@ Moving away from the generic blue/slate palette toward a **warm amber + charcoal
 ### Pending
 
 None - all tasks complete!
+
+## Issue #10 Analysis: Calendar Sync Failure on Todo Creation
+
+### Problem Summary
+Creating a todo in the lifeplanner app sometimes fails to sync with Google Calendar, showing "Todo created (calendar sync failed)" message.
+
+### Root Cause Analysis
+
+After thorough code review of the lifeplanner repository's calendar sync implementation, the following issues were identified:
+
+#### 1. **Async Token Refresh Handler (Primary Issue)**
+Location: `src/app/lib/googleCalendar.ts` - `getCalendarClient()` function
+
+```typescript
+oauth2Client.on("tokens", async (tokens) => {
+  // This is async but NOT awaited
+  await supabaseServer.from("user_google_tokens").update({...})
+});
+```
+
+The token refresh callback is asynchronous but runs independently of the main flow. If a token refresh occurs during `createCalendarEvent()`:
+- The callback fires to update tokens in the database
+- If this update fails (network issue, DB error), it fails silently
+- The original API call may succeed with refreshed tokens
+- But subsequent calls may fail because the new tokens weren't persisted
+
+#### 2. **Race Condition in Todo-Calendar Linking**
+Location: `src/app/api/google-calendar/route.ts` - POST handler
+
+After creating the calendar event, the API updates the todo with the `calendar_event_id`:
+```typescript
+const { error: updateError } = await supabaseServer
+  .from("todos")
+  .update({ calendar_event_id: eventId })
+  .eq("id", todoId)
+```
+
+If this update fails:
+- The calendar event exists in Google Calendar
+- But the todo has no reference to it (`calendar_event_id` is null)
+- Future updates/deletes won't sync the orphaned calendar event
+
+#### 3. **Timezone Handling**
+Location: `src/app/todos/page.tsx` - `createGoogleCalendarEvent()`
+
+The client sends `startDate.toISOString()` (UTC), but the server's `formatDateForGoogle()` applies the server's timezone offset. This can cause events to appear at unexpected times.
+
+### Recommended Fixes
+
+1. **Token Refresh Error Handling**: Wrap token refresh in try-catch and implement retry logic
+2. **Transactional Calendar Sync**: Use database transactions to ensure todo and calendar event are linked atomically
+3. **Explicit Timezone Passing**: Send the user's timezone from client to server for proper event scheduling
+4. **Add Retry Mechanism**: Implement exponential backoff for calendar API calls
+
+### Impact
+- Users see "calendar sync failed" intermittently
+- Orphaned calendar events may accumulate
+- Events may appear at wrong times in different timezones

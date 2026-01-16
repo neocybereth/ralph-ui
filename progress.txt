@@ -51,3 +51,30 @@ Added comprehensive README.md documentation:
 - Design system overview (amber/charcoal palette, fonts, animations)
 
 **Tests:** TypeScript type check passed, ESLint passed
+
+## Iteration 3 - Issue #10 Investigation (Calendar Sync Bug)
+
+Investigated GitHub Issue #10: "Find out why creating a todo is failing the calendar sync"
+
+**Analysis Performed:**
+- Reviewed lifeplanner repository's Google Calendar integration
+- Analyzed `src/app/lib/googleCalendar.ts` - Calendar API client and operations
+- Analyzed `src/app/api/google-calendar/route.ts` - REST API endpoints
+- Analyzed `src/app/todos/page.tsx` - Frontend todo creation flow
+
+**Root Causes Identified:**
+
+1. **Async Token Refresh Handler**: The OAuth token refresh callback in `getCalendarClient()` is async but not awaited. If token refresh fails silently during storage, subsequent calendar calls fail.
+
+2. **Race Condition in Todo-Calendar Linking**: The POST handler creates a calendar event then updates the todo with `calendar_event_id`. If the database update fails, the calendar event becomes orphaned and the todo shows no sync.
+
+3. **Timezone Mismatch**: Client sends UTC timestamps via `toISOString()`, but server applies its own timezone offset in `formatDateForGoogle()`, potentially causing events to appear at wrong times.
+
+**Recommended Fixes:**
+- Add try-catch and logging to token refresh callback
+- Implement transactional approach for calendar event creation + todo linking
+- Pass user timezone explicitly from client to server
+- Add retry mechanism with exponential backoff for calendar API calls
+
+**Updated Files:**
+- PRD.md - Added Issue #10 Analysis section with detailed root cause analysis
