@@ -1,0 +1,226 @@
+#!/bin/bash
+set -e
+
+# Check if we have task IDs passed from the UI
+if [ -z "$1" ]; then
+  echo "Usage: $0 <task_id> [task_id...]"
+  echo ""
+  echo "Pass one or more GitHub issue numbers to work on."
+  echo "First time setup: run 'docker sandbox run claude' to log in,"
+  echo "then use this script for automated iterations."
+  exit 1
+fi
+
+# Collect all task IDs into a comma-separated list
+TASK_IDS="$*"
+TASK_LIST=$(echo "$TASK_IDS" | tr ' ' ', ')
+
+echo "========================================"
+echo "Ralph - Working on GitHub issues: #${TASK_LIST// /, #}"
+echo "========================================"
+
+# Read GitHub settings from .ralph-settings.json
+SETTINGS_FILE=".ralph-settings.json"
+if [ -f "$SETTINGS_FILE" ]; then
+  GITHUB_REPO=$(cat "$SETTINGS_FILE" | grep -o '"repo"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/"repo"[[:space:]]*:[[:space:]]*"//' | sed 's/"$//')
+  GITHUB_TOKEN=$(cat "$SETTINGS_FILE" | grep -o '"token"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/"token"[[:space:]]*:[[:space:]]*"//' | sed 's/"$//')
+elif [ -f ".env" ]; then
+  # Load from .env file
+  GITHUB_REPO=$(grep -E '^AGENT_LOOP_REPO=' .env | sed 's/^AGENT_LOOP_REPO=//' | tr -d '"' | tr -d "'")
+  GITHUB_TOKEN=$(grep -E '^AGENT_LOOP_TOKEN=' .env | sed 's/^AGENT_LOOP_TOKEN=//' | tr -d '"' | tr -d "'")
+  echo "[ralph] Loaded settings from .env file"
+else
+  # Fall back to environment variables
+  GITHUB_REPO="${AGENT_LOOP_REPO:-}"
+  GITHUB_TOKEN="${AGENT_LOOP_TOKEN:-}"
+fi
+
+echo "[ralph] Target repo: $GITHUB_REPO"
+
+# Function to fetch issue details from GitHub
+fetch_issue_context() {
+  local issue_id="$1"
+  local context_file="$2"
+  
+  if [ -z "$GITHUB_REPO" ] || [ -z "$GITHUB_TOKEN" ]; then
+    echo "[ralph] Warning: GitHub credentials not configured, skipping issue fetch"
+    echo "No additional issue context available." > "$context_file"
+    return
+  fi
+  
+  echo "[ralph] Fetching issue #$issue_id details from GitHub..."
+  
+  # Fetch issue details
+  local issue_response
+  issue_response=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" \
+    -H "Accept: application/vnd.github+json" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    "https://api.github.com/repos/$GITHUB_REPO/issues/$issue_id" 2>/dev/null || echo "{}")
+  
+  # Extract issue title and body
+  local issue_title
+  local issue_body
+  issue_title=$(echo "$issue_response" | grep -o '"title"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/"title"[[:space:]]*:[[:space:]]*"//' | sed 's/"$//' || echo "Unknown")
+  issue_body=$(echo "$issue_response" | python3 -c "import sys, json; data=json.load(sys.stdin); print(data.get('body', '') or 'No description provided.')" 2>/dev/null || echo "No description provided.")
+  
+  # Fetch comments
+  echo "[ralph] Fetching comments for issue #$issue_id..."
+  local comments_response
+  comments_response=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" \
+    -H "Accept: application/vnd.github+json" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    "https://api.github.com/repos/$GITHUB_REPO/issues/$issue_id/comments" 2>/dev/null || echo "[]")
+  
+  # Format comments
+  local formatted_comments
+  formatted_comments=$(echo "$comments_response" | python3 -c "
+import sys, json
+try:
+    comments = json.load(sys.stdin)
+    if not comments or not isinstance(comments, list):
+        print('No comments.')
+    else:
+        for i, c in enumerate(comments, 1):
+            user = c.get('user', {}).get('login', 'Unknown')
+            body = c.get('body', '')
+            created = c.get('created_at', '')[:10]
+            print(f'--- Comment {i} by @{user} ({created}) ---')
+            print(body)
+            print()
+except:
+    print('No comments.')
+" 2>/dev/null || echo "No comments.")
+  
+  # Write context to file
+  cat > "$context_file" << EOF
+================================================================================
+GITHUB ISSUE #$issue_id CONTEXT
+================================================================================
+
+TITLE: $issue_title
+
+DESCRIPTION:
+$issue_body
+
+COMMENTS:
+$formatted_comments
+
+================================================================================
+END OF ISSUE CONTEXT
+================================================================================
+EOF
+  
+  echo "[ralph] Issue context saved to $context_file"
+}
+
+# Function to run command with PTY allocation
+run_with_pty() {
+  local cmd="$1"
+  
+  # Try unbuffer first (from expect package) - best for real-time streaming
+  if command -v unbuffer &> /dev/null; then
+    echo "[ralph] Using unbuffer for PTY allocation"
+    unbuffer -p bash -c "$cmd" 2>&1
+    return $?
+  fi
+  
+  # Try Python's pty module - most reliable cross-platform PTY allocation
+  if command -v python3 &> /dev/null; then
+    echo "[ralph] Using Python pty for PTY allocation"
+    python3 -c "
+import pty
+import sys
+import subprocess
+
+# Use pty.spawn to run the command with a proper PTY
+exit_code = pty.spawn(['bash', '-c', '''$cmd'''])
+sys.exit(exit_code)
+" 2>&1
+    return $?
+  fi
+  
+  # Fall back to script command with platform-specific options
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    echo "[ralph] Using script for PTY allocation (macOS)"
+    script -q /dev/null bash -c "$cmd" 2>&1
+    return $?
+  else
+    echo "[ralph] Using script for PTY allocation (Linux)"
+    script -q -c "$cmd" /dev/null 2>&1
+    return $?
+  fi
+}
+
+# Configure git remote to match settings repo for PR creation
+if [ -n "$GITHUB_REPO" ] && [ -n "$GITHUB_TOKEN" ]; then
+  # Build the authenticated remote URL
+  REMOTE_URL="https://${GITHUB_TOKEN}@github.com/${GITHUB_REPO}.git"
+  
+  # Check current origin URL
+  CURRENT_ORIGIN=$(git remote get-url origin 2>/dev/null || echo "")
+  
+  # Extract repo from current origin (handle both https and git@ formats)
+  CURRENT_REPO=$(echo "$CURRENT_ORIGIN" | sed -E 's|.*github\.com[:/]||' | sed 's|\.git$||' | sed -E 's|^[^/]+@||')
+  
+  if [ "$CURRENT_REPO" != "$GITHUB_REPO" ]; then
+    echo "[ralph] Configuring git remote to match settings repo: $GITHUB_REPO"
+    # Add or update the ralph-target remote
+    git remote remove ralph-target 2>/dev/null || true
+    git remote add ralph-target "$REMOTE_URL"
+    PUSH_REMOTE="ralph-target"
+  else
+    PUSH_REMOTE="origin"
+  fi
+else
+  PUSH_REMOTE="origin"
+fi
+
+# Process each task ID
+for TASK_ID in $TASK_IDS; do
+  echo "========================================"
+  echo "Processing GitHub Issue #$TASK_ID"
+  echo "========================================"
+
+  # Create a unique branch name for this task
+  BRANCH_NAME="ralph/issue-$TASK_ID-$(date +%s)"
+  
+  # Fetch issue context from GitHub (title, description, comments)
+  ISSUE_CONTEXT_FILE=".ralph-issue-$TASK_ID-context.txt"
+  fetch_issue_context "$TASK_ID" "$ISSUE_CONTEXT_FILE"
+  
+  # Build the claude command - now includes issue context and creates a branch
+  CLAUDE_CMD="docker sandbox run claude --permission-mode acceptEdits -p \"@PRD.md @progress.txt @$ISSUE_CONTEXT_FILE \
+  WORK ON GITHUB ISSUE #$TASK_ID. \
+  Read the issue context file ($ISSUE_CONTEXT_FILE) carefully - it contains the issue title, description, and all comments from users and collaborators. Use this context to understand exactly what needs to be fixed or implemented. \
+  1. Create a new git branch named '$BRANCH_NAME' from main (git checkout -b $BRANCH_NAME). \
+  2. Implement the fix/feature for issue #$TASK_ID based on the issue description and comments. \
+  3. Run your tests and type checks. \
+  4. Update the PRD with what was done. \
+  5. Append your progress to progress.txt. \
+  6. Commit your changes with a message: 'fix: resolve issue #$TASK_ID' or similar. \
+  7. Push the branch to $PUSH_REMOTE (git push -u $PUSH_REMOTE $BRANCH_NAME). \
+  IMPORTANT: DO NOT commit directly to main. Always work on the feature branch. \
+  ONLY WORK ON ISSUE #$TASK_ID. \
+  When done, output <promise>TASK_COMPLETE:$BRANCH_NAME</promise>.\""
+
+  # Run with PTY for real-time output
+  run_with_pty "$CLAUDE_CMD"
+  result=$?
+  
+  # Clean up the context file
+  rm -f "$ISSUE_CONTEXT_FILE"
+
+  if [ $result -eq 0 ]; then
+    echo "========================================"
+    echo "Issue #$TASK_ID completed!"
+    echo "========================================"
+  else
+    echo "========================================"
+    echo "Issue #$TASK_ID may need more work (exit code: $result)"
+    echo "========================================"
+  fi
+done
+
+echo "========================================"
+echo "Completed processing issues: #${TASK_LIST// /, #}"
+echo "========================================"
