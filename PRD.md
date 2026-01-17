@@ -322,3 +322,43 @@ const createGoogleCalendarEvent = async (todoData) => {
 **Status:** ✅ IMPLEMENTATION COMPLETE - Ready for merge to main
 
 This ensures users get a clear path to resolution (reconnecting their Google account) rather than repeated sync failures with confusing error messages.
+
+## Issue #12: Add Bloodwork Section to Health
+
+### Problem Summary
+Users need a way to track their bloodwork results within the Health section of the lifeplanner app.
+
+### Implementation Details
+
+Added a new "Bloodwork" tab to the Health section in the Yearly Plan view, allowing users to:
+- Create bloodwork entries to track lab test results
+- View bloodwork history organized by year
+- Link bloodwork entries to other items (e.g., wellness goals, experiments)
+- Add notes, dates, and images to bloodwork entries
+
+### Files Modified
+
+1. **`src/types/item.ts`**
+   - Added `bloodwork: Item[]` to the `Categories` interface (line 23)
+
+2. **`src/app/yearly-plan/page.tsx`**
+   - Added `bloodwork: []` to `getDefaultCategories()` function (line 56)
+   - Added `bloodworkItems: categories.bloodwork` to the Health section in `sectionMap` (line 633)
+   - Added `bloodworkItems = []` to the section rendering destructuring (line 867)
+   - Added "Bloodwork" tab to the Health section tabs array (lines 953-957)
+   - Added "Bloodwork" option to the category dropdown in the edit modal (line 1097)
+
+### User Experience
+
+The Bloodwork tab appears alongside "Wellness" and "Experiments" in the Health section. Users can:
+- Click the "+" button to add new bloodwork entries
+- Track various lab tests (CBC, lipid panel, metabolic panel, etc.)
+- Add test dates for historical tracking
+- Attach lab report images
+- Link bloodwork to related wellness goals or experiments
+
+**Branch:** `ralph/issue-12-1768619404` in lifeplanner repository
+
+**Commit:** 7a7308c - "feat: add bloodwork section to Health tab (#12)"
+
+**Status:** ✅ IMPLEMENTATION COMPLETE - Pushed to lifeplanner repository
